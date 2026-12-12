@@ -1,0 +1,30 @@
+name: Bug report
+description: Something an action did wrong, or didn't do
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead. Include any error message as it appeared.
+    validations:
+      required: true
+  - type: textarea
+    id: layout
+    attributes:
+      label: Layout
+      description: >-
+        For a problem with Rotate Split or Pull Pane Here, the layout before the action. A sketch
+        is fine, or the output of `rex window ls --json`.
+  - type: input
+    id: rex
+    attributes:
+      label: Rex version
+      description: The first line of `rex version`, and which Rex app you use if the problem is in a list or a key.
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: panes.rex version
+      description: 'The commit you have installed. With clutch.rex, "Plugins: Status" in the command palette shows it.'

@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint (StyLua, Luacheck, LuaLS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Luacheck
+        run: sudo apt-get update && sudo apt-get install -y lua-check
+
+      - name: Install StyLua
+        env:
+          STYLUA_VERSION: 2.6.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/stylua"
+          curl -fsSL -o "$RUNNER_TEMP/stylua/stylua.zip" "https://github.com/JohnnyMorganz/StyLua/releases/download/v${STYLUA_VERSION}/stylua-linux-x86_64.zip"
+          unzip -q "$RUNNER_TEMP/stylua/stylua.zip" -d "$RUNNER_TEMP/stylua"
+          chmod +x "$RUNNER_TEMP/stylua/stylua"
+          echo "$RUNNER_TEMP/stylua" >> "$GITHUB_PATH"
+
+      - name: Install LuaLS
+        env:
+          LUALS_VERSION: 3.19.2
+        run: |
+          mkdir -p "$RUNNER_TEMP/luals"
+          curl -fsSL "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/luals"
+          echo "$RUNNER_TEMP/luals/bin" >> "$GITHUB_PATH"
+
+      - name: Check Lua formatting with StyLua
+        run: stylua --check .
+
+      - name: Lint Lua with Luacheck
+        run: luacheck .
+
+      - name: Type-check Lua with LuaLS
+        run: lua-language-server --check . --checklevel=Warning --check_format=pretty
+
+      - name: Syntax-check the shell scripts
+        run: |
+          sh -n tests/run.sh
+          sh -n tests/integration.sh
+          bash -n tests/ci/install-rex.sh
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.runtime }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      # The specs are plain Lua and behave the same on every OS. Only the rex runtime also
+      # runs on macOS, where the server reads a terminal's processes in its own way.
+      matrix:
+        os: [ubuntu-latest]
+        runtime: [luajit, lua5.4, rex]
+        include:
+          - os: macos-latest
+            runtime: rex
+    env:
+      RUNTIME: ${{ matrix.runtime }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install LuaJIT and Lua 5.4
+        if: matrix.runtime != 'rex'
+        run: sudo apt-get update && sudo apt-get install -y luajit lua5.4
+
+      # The standalone rex CLI from the Rex release channel. If the download fails, the rex
+      # job is skipped with a warning instead of failing for a reason outside this repository.
+      - name: Install rex CLI
+        id: rex
+        if: matrix.runtime == 'rex'
+        continue-on-error: true
+        run: tests/ci/install-rex.sh
+
+      - name: Warn that rex could not be installed
+        if: matrix.runtime == 'rex' && steps.rex.outcome != 'success'
+        run: echo "::warning::The rex CLI could not be installed, so the rex tests did not run."
+
+      - name: Run the tests
+        if: matrix.runtime != 'rex' || steps.rex.outcome == 'success'
+        run: tests/run.sh "$RUNTIME"
