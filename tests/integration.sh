@@ -213,7 +213,9 @@ expect "list has every pane, in window order and then layout order" \
   "$(printf '%s' "$out" | jq -r --argjson names "$names" '[.[] | $names[.id]] | join(",")')" "a,e,b,c,d,f"
 expect "list numbers the windows" "$(printf '%s' "$out" | jq -c '[.[] | .window_index]')" "[1,1,1,1,1,2]"
 expect "list names the foreground program" "$(printf '%s' "$out" | jq -r '.[0].program')" "sleep"
-expect_match "list gives the working directory" "$(printf '%s' "$out" | jq -r '.[0].dir')" "/home/work"
+# The directory is under the scratch HOME. Linux reports that HOME as the terminal's home, so
+# the directory reads ~/work there; macOS reports the account's home, so it reads in full.
+expect_match "list gives the working directory" "$(printf '%s' "$out" | jq -r '.[0].dir')" "/work"
 
 # No Rex app is connected to the scratch server, so nothing can show a list.
 out=$(act a pane_jump)
